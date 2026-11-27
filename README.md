@@ -1,6 +1,20 @@
 # Household Electricity Load Forecasting
 
-Compare seven models on hourly household active power. The project includes exploratory analysis and a fast comparison against the previous hour's power.
+Benchmarks time-series models on hourly household active power and includes exploratory charts.
+
+[Run the project](#quick-start) · [Verification](#verification) · [Files](#repository-map)
+
+| | |
+| --- | --- |
+| Stack | Python · TensorFlow · scikit-learn · statsmodels |
+| Entry point | [`LoadForecasting.py`](LoadForecasting.py) |
+| Focus | load-forecasting · time-series · keras · energy-consumption |
+
+## How it works
+
+`Minute readings → hourly series → chronological training → one-step and multi-step evaluation`
+
+## Quick start
 
 ```sh
 python -m pip install -r requirements.txt
@@ -15,6 +29,18 @@ Minute-level measurements are aggregated to hours. Missing values are carried fo
 
 Linear Regression, XGBoost, CatBoost, LSTM, GRU, and ConvLSTM use observed history for one-step predictions. ARIMA reports a separate multi-hour forecast across the test period. Compare it only with models evaluated under the same forecast conditions. The synthetic mode is for checking the code and CLI.
 
-## Example result
+## Verification
 
-In the synthetic quick check, linear regression reached **0.030 MAE** versus **0.087** for the previous-hour baseline. Run on the UCI series to evaluate performance with measured loads.
+The synthetic quick check returned 0.030 MAE for linear regression and 0.087 for the previous-hour baseline.
+
+## Repository map
+
+| Path | Purpose |
+| --- | --- |
+| [`LoadForecasting.py`](LoadForecasting.py) | Model and baseline runner |
+| [`EDAplusVisuals.py`](EDAplusVisuals.py) | Exploratory charts |
+| [`requirements.txt`](requirements.txt) | Dependencies |
+
+## Scope
+
+Full real-data runs require the UCI download. ARIMA uses a different horizon from the one-step models.
