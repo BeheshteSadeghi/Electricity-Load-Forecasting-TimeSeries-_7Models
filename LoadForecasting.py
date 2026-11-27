@@ -7,7 +7,8 @@ Original file is located at
     https://colab.research.google.com/drive/1C6YZ1jNhOgGsjpWiv9tXEcQqV5wxvToN
 """
 
-!pip install catboost -q
+import argparse
+from pathlib import Path
 
 import pandas as pd
 import numpy as np
@@ -61,7 +62,7 @@ class ElectricityLoadForecaster:
             print("Please download the dataset from: https://archive.ics.uci.edu/dataset/235/individual+household+electric+power+consumption")
             print("For this example, I'll create synthetic data with similar characteristics")
             # Create synthetic data
-            dates = pd.date_range(start='2006-12-16', end='2010-11-26', freq='min')
+            dates = pd.date_range(start='2006-12-16', end='2007-02-16', freq='min')
             np.random.seed(42)
 
             # Create realistic electricity consumption pattern
@@ -81,18 +82,18 @@ class ElectricityLoadForecaster:
         else:
 
             self.data = pd.read_csv(file_name, sep=';', low_memory=False)#, parse_dates=['Date','Time'])
-            self.data['datetime'] = pd.to_datetime(self.data['Date'] + ' ' + self.data['Time'], errors='coerce')
+            self.data['datetime'] = pd.to_datetime(self.data['Date'] + ' ' + self.data['Time'], format='%d/%m/%Y %H:%M:%S', errors='coerce')
 
         # Clean data
-        self.data = self.data.dropna()
+        self.data = self.data.dropna(subset=['datetime'])
         self.data.set_index('datetime', inplace=True)
-        self.data.drop(['Date', 'Time'], axis=1, inplace=True)
-        self.data = self.data.apply(pd.to_numeric)
+        self.data.drop(columns=['Date', 'Time'], errors='ignore', inplace=True)
+        self.data = self.data.apply(pd.to_numeric, errors='coerce')
 
         # Resample to hourly data for computational efficiency
-        self.data = self.data.resample('H').mean()
+        self.data = self.data.sort_index().resample('h').mean()
         # Fill missing values after resampling:
-        self.data = self.data.interpolate(method='linear')
+        self.data = self.data.ffill().dropna(subset=['Global_active_power'])
 
         print(f"Data shape: {self.data.shape}")
         print(f"Date range: {self.data.index.min()} to {self.data.index.max()}")
@@ -109,12 +110,13 @@ class ElectricityLoadForecaster:
 
     def prepare_data_splits(self, test_size=0.2, val_size=0.1, seq_length=24):
         """Prepare train, validation, and test splits"""
-        # Scale the data
-        scaled_data = self.scaler.fit_transform(self.data[['Global_active_power']])
-
-        # Split data
-        train_size = int(len(scaled_data) * (1 - test_size - val_size))
-        val_size_abs = int(len(scaled_data) * val_size)
+        power = self.data[['Global_active_power']]
+        train_size = int(len(power) * (1 - test_size - val_size))
+        val_size_abs = int(len(power) * val_size)
+        if min(train_size, val_size_abs, len(power) - train_size - val_size_abs) <= seq_length:
+            raise ValueError('Each chronological split must be longer than the sequence window.')
+        self.scaler.fit(power.iloc[:train_size])
+        scaled_data = self.scaler.transform(power)
 
         train_data = scaled_data[:train_size]
         val_data = scaled_data[train_size:train_size + val_size_abs]
@@ -335,7 +337,8 @@ class ElectricityLoadForecaster:
         mse = mean_squared_error(y_true, y_pred)
         rmse = np.sqrt(mse)
         mae = mean_absolute_error(y_true, y_pred)
-        mape = np.mean(np.abs((y_true - y_pred) / y_true)) * 100
+        nonzero = y_true != 0
+        mape = np.mean(np.abs((y_true[nonzero] - y_pred[nonzero]) / y_true[nonzero])) * 100 if nonzero.any() else np.nan
         r2 = r2_score(y_true, y_pred)
 
         return {
@@ -375,7 +378,9 @@ class ElectricityLoadForecaster:
             y_true_cut = y_true[:min_len]
             pred_cut = predictions[:min_len]
 
-            self.metrics[model_name] = self.calculate_metrics(y_true_cut, pred_cut)
+            actual = self.scaler.inverse_transform(np.asarray(y_true_cut).reshape(-1, 1)).ravel()
+            predicted = self.scaler.inverse_transform(np.asarray(pred_cut).reshape(-1, 1)).ravel()
+            self.metrics[model_name] = self.calculate_metrics(actual, predicted)
 
     def plot_results(self):
         """Plot comparison of all models"""
@@ -415,41 +420,32 @@ class ElectricityLoadForecaster:
         best_model = min(self.metrics.items(), key=lambda x: x[1]['RMSE'])
         return best_model[0], best_model[1]
 
-# Usage example
 def main():
-    # Initialize forecaster
-    global forecaster
+    parser = argparse.ArgumentParser(description='Compare hourly household load forecasting models.')
+    parser.add_argument('--data', type=Path, default=Path('household_power_consumption.txt'))
+    parser.add_argument('--synthetic', action='store_true', help='Use generated data for an offline demo.')
+    parser.add_argument('--quick', action='store_true', help='Run a fast baseline and linear model comparison.')
+    args = parser.parse_args()
+    if not args.synthetic and not args.data.is_file():
+        parser.error(f'Cannot find {args.data}. Supply the UCI text file or use --synthetic.')
     forecaster = ElectricityLoadForecaster()
+    forecaster.load_and_preprocess_data(None if args.synthetic else args.data)
 
-    # Load and preprocess data
-    #!wget -O household_power.zip 'https://archive.ics.uci.edu/static/public/235/individual+household+electric+power+consumption.zip'
-    #!unzip household_power.zip
-    data = forecaster.load_and_preprocess_data(file_name='household_power_consumption.txt')
+    if args.quick:
+        splits = forecaster.prepare_data_splits()
+        x_test, y_test = splits['test']
+        predictions = {'PreviousHour': x_test[:, -1],
+                       'LinearRegression': forecaster.train_linear_regression(splits)}
+        actual = forecaster.scaler.inverse_transform(y_test.reshape(-1, 1)).ravel()
+        results = {}
+        for name, values in predictions.items():
+            restored = forecaster.scaler.inverse_transform(values.reshape(-1, 1)).ravel()
+            results[name] = forecaster.calculate_metrics(actual, restored)
+        print(pd.DataFrame(results).T.round(4))
+    else:
+        forecaster.train_all_models()
+        print(pd.DataFrame(forecaster.metrics).T.round(4))
 
-    print("Starting model training and comparison...")
 
-    # Train all models
-    forecaster.train_all_models()
-
-    # Display results
-    print("\n" + "="*50)
-    print("MODEL COMPARISON RESULTS")
-    print("="*50)
-
-    metrics_df = forecaster.plot_results()
-    print("\nDetailed Metrics:")
-    print(metrics_df.round(4))
-
-    # Get best model
-    best_model_name, best_metrics = forecaster.get_best_model()
-    print(f"\nBest Model: {best_model_name}")
-    print(f"Best RMSE: {best_metrics['RMSE']:.4f}")
-
-    dump(forecaster.models[best_model_name], 'best_model.pkl')
-
-    return forecaster
-
-if __name__ == "__main__":
-    forecaster = main()
-
-print(forecaster.get_best_model()[0])
+if __name__ == '__main__':
+    main()

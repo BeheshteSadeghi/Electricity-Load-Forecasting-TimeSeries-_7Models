@@ -1,72 +1,20 @@
-# Electricity-Load-Forecasting
-Forecasting household electric power consumption using machine learning techniques, particularly time-series modeling.
+# Household Electricity Load Forecasting
 
-# ⚡ Household Power Consumption Forecasting using Machine Learning
+Compare seven models on hourly household active power. The project includes exploratory analysis and a fast comparison against the previous hour's power.
 
-This project focuses on forecasting household electric power consumption using machine learning techniques, particularly time-series modeling. We use the [UCI Household Electric Power Consumption Dataset](https://archive.ics.uci.edu/ml/datasets/individual+household+electric+power+consumption) to explore, model, and compare various forecasting algorithms.
+```sh
+python -m pip install -r requirements.txt
+python LoadForecasting.py --synthetic --quick
+```
 
-## 📊 Problem Statement
-Accurate energy consumption forecasting is crucial for smarter electricity usage, demand planning, and optimizing grid operations. In this project, we aim to predict future values of **Global Active Power** by leveraging historical consumption data, uncovering temporal patterns and evaluating multiple machine learning models to identify the best-performing ones.
+For real data, download and extract the original text file, then run `python LoadForecasting.py --data household_power_consumption.txt`. Use `--quick` to run the previous-hour baseline and linear regression. `python EDAplusVisuals.py` downloads the dataset directly and displays the exploratory plots. [UCI Household Electric Power Consumption dataset](https://archive.ics.uci.edu/dataset/235/individual+household+electric+power+consumption)
 
+## Evaluation
 
-## 📁 Project Structure
+Minute-level measurements are aggregated to hours. Missing values are carried forward, and scaling is fit on the chronological training split. MAE and RMSE are reported in the original active-power units.
 
-├── notebooks/
+Linear Regression, XGBoost, CatBoost, LSTM, GRU, and ConvLSTM use observed history for one-step predictions. ARIMA reports a separate multi-hour forecast across the test period. Compare it only with models evaluated under the same forecast conditions. The synthetic mode is for checking the code and CLI.
 
-│ └── EDA.ipynb # Main Colab notebook
+## Example result
 
-├── models/
-
-│ └── model_1.pkl, model_2.pkl, ... # Top 10 saved PyCaret models
-
-├── data/
-
-│ └── household_power_consumption.txt # Original dataset
-
-├── outputs/
-
-│ └── plots, CSVs, and forecasts
-
-├── README.md
-
-
-## 🧠 Models Compared
-
-The following time-series models were evaluated using PyCaret:
-
-- Linear Regression
-- ARIMA
-- Xgboost
-- CatBoost
-- LSTM
-- ConvLSTM
-- GRU
-
-Each model was assessed on performance metrics such as **MAE**, **MSE**, **RMSE**, **MAPE** and **R²**.
-
-## 📌 Key Features
-
-- 📈 Multimodel comparison using PyCaret
-- 📅 Minute-level time-series analysis
-- 🧼 Preprocessing, EDA, and trend decomposition
-- 💾 Model saving with versioning in Google Drive
-- ✅ Ready to extend with multivariate modeling
-
-
-## 📚 Dataset Info
-Source: UCI Machine Learning Repository
-
-Size: ~2 million rows (minute-level records from 2006 to 2010)
-
-Target: Global_active_power
-
-## ✨ Future Work
-Add multivariate forecasting with external regressors
-
-Integrate anomaly detection
-
-Deploy best model with Streamlit or Flask
-
-## 📬 Contact
-Feel free to connect on LinkedIn or raise an issue if you'd like to collaborate or have questions.
-
+In the synthetic quick check, linear regression reached **0.030 MAE** versus **0.087** for the previous-hour baseline. Run on the UCI series to evaluate performance with measured loads.

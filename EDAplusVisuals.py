@@ -28,7 +28,8 @@ def download_and_load_data():
     url = 'https://archive.ics.uci.edu/static/public/235/individual+household+electric+power+consumption.zip'
 
     # Download the zip file
-    response = requests.get(url)
+    response = requests.get(url, timeout=45)
+    response.raise_for_status()
     zip_data = BytesIO(response.content)
 
     # Extract and read the data
@@ -363,7 +364,7 @@ axes[0].grid(True, alpha=0.3)
 
 # Seasonal decomposition visualization (simplified)
 # Resample to monthly for clearer trend visualization
-monthly_consumption = df['Global_active_power'].resample('M').mean()
+monthly_consumption = df['Global_active_power'].resample('ME').mean()
 # Simple trend using 12-month rolling average
 trend = monthly_consumption.rolling(window=12, center=True).mean()
 seasonal = monthly_consumption - trend
@@ -414,13 +415,13 @@ daily_avg = df['Global_active_power'].resample('D').mean()
 daily_load_factor = daily_avg / daily_peak
 
 # Calculate monthly load factors
-monthly_peak = df['Global_active_power'].resample('M').max()
-monthly_avg = df['Global_active_power'].resample('M').mean()
+monthly_peak = df['Global_active_power'].resample('ME').max()
+monthly_avg = df['Global_active_power'].resample('ME').mean()
 monthly_load_factor = monthly_avg / monthly_peak
 
 # Calculate yearly load factors
-yearly_peak = df['Global_active_power'].resample('Y').max()
-yearly_avg = df['Global_active_power'].resample('Y').mean()
+yearly_peak = df['Global_active_power'].resample('YE').max()
+yearly_avg = df['Global_active_power'].resample('YE').mean()
 yearly_load_factor = yearly_avg / yearly_peak
 
 # Plot 1: Daily load factor over time
@@ -496,7 +497,7 @@ daily_active = df['Global_active_power'].resample('D').mean()
 daily_reactive = df['Global_reactive_power'].resample('D').mean()
 
 # Calculate monthly power factors
-monthly_pf_avg = df_pf_clean['Power_factor'].resample('M').mean()
+monthly_pf_avg = df_pf_clean['Power_factor'].resample('ME').mean()
 
 # Calculate hourly power factors
 hourly_pf_avg = df_pf_clean.groupby('Hour')['Power_factor'].mean()
